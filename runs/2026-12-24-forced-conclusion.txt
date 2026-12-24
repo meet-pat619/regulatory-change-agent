@@ -1,0 +1,97 @@
+18 points -> 8 changes
+
+Control function authority, independence and remuneration ['33D(1)', '33D(2)', '33D(3)']
+  step 1: search_rules({"query":"control function authority autonomy"}) -> '[1] (Reserve Bank of India (Commercial Banks - Compliance Function) Di'
+  step 2: search_rules({"query":"control function independence business lines remuneration linked performance"}) -> '[1] (already shown above)\n\n[6] (Reserve Bank of India (Commercial Bank'
+  step 3: search_rules({"query":"Authority, Stature, and Independence control function"}) -> '[1] (already shown above)\n\n[9] (already shown above)\n\n[8] (already sho'
+  step 4: invalid tool call, asking again
+  step 5: submit_findings({"findings":[{"passage":6,"quote":"27. The remuneration of the Compliance functionaries shall not be related t) -> 'Rejected, fix and resubmit: finding 2: quote is not verbatim in passag'
+  step 6: invalid tool call, asking again
+
+Record access and outsourcing rules ['33D(4)', '33D(5)']
+  step 1: search_rules({"query":"control function access to records minutes management information systems commercial banks"}) -> '[1] (Master Directions on Cyber Resilience and Digital Payment Securit'
+  step 2: search_rules({"query":"outsourcing of control functions commercial banks"}) -> '[6] (Reserve Bank of India (Commercial Banks – Digital Payment Securit'
+  step 3: search_rules({"query":"outsourcing of control function commercial banks"}) -> '[4] (already shown above)\n\n[7] (already shown above)\n\n[9] (already sho'
+  step 4: invalid tool call, asking again
+  step 5: submit_findings({"findings":[{"passage":2,"quote":"(7) Right of the Compliance function to have access to information necessar) -> 'Accepted.'
+
+Appointment authority and qualifications ['33G(1)', '33G(2)']
+  step 1: search_rules({"query":"appointment of Chief Risk Officer rank below MD\u0026CEO board approval"}) -> '[1] (Reserve Bank of India (Commercial Banks - Compliance Function) Di'
+  step 2: search_rules({"query":"Chief Risk Officer appointment rank below MD CEO commercial banks"}) -> '[1] (already shown above)\n\n[3] (already shown above)\n\n[5] (already sho'
+  step 3: search_rules({"query":"Chief Risk Officer appointment rank two levels below MD CEO commercial banks"}) -> '[1] (already shown above)\n\n[3] (already shown above)\n\n[5] (already sho'
+  step 4: submit_findings({"findings":[{"passage":1,"quote":"63. The CCO shall be a senior executive of the bank, preferably in the rank) -> 'Accepted.'
+
+Age limits and tenure ['33G(3)', '33G(4)']
+  step 1: search_rules({"query":"age limit CRO appointment commercial bank"}) -> '[1] (Reserve Bank of India (Commercial Banks - Compliance Function) Di'
+  step 2: search_rules({"query":"CRO age limit commercial bank"}) -> '[1] (already shown above)\n\n[3] (already shown above)\n\n[6] (Reserve Ban'
+  step 3: search_rules({"query":"CRO age limit commercial bank"}) -> 'Searching is over. Call submit_findings with every affected clause in '
+  step 4: submit_findings({"findings":[{"passage":1,"quote":"The CCO shall not be more than 55 years of age at the time of appointment. ) -> 'Rejected, fix and resubmit: finding 2: passage 61 was never shown to y'
+  step 5: replied with text, asking for a tool call
+  step 6: submit_findings({"findings":[{"passage":1,"quote":"The CCO shall not be more than 55 years of age at the time of appointment. ) -> 'Accepted.'
+
+Premature removal and external hiring ['33G(5)', '33G(6)']
+  step 1: search_rules({"query":"premature removal of CRO board approval"}) -> '[1] (Reserve Bank of India (Commercial Banks - Compliance Function) Di'
+  step 2: search_rules({"query":"premature removal of CRO board approval"}) -> 'Searching is over. Call submit_findings with every affected clause in '
+  step 3: invalid tool call, asking again
+  step 4: submit_findings({"findings":[{"passage":1,"quote":"The bank shall provide prior intimation to the Senior Supervisory Manager o) -> 'Accepted.'
+
+Reporting to board and performance review ['33H(1)', '33H(2)', '33H(3)']
+  step 1: search_rules({"query":"CRO functional report to Board commercial banks"}) -> '[1] (Reserve Bank of India (Commercial Banks - Compliance Function) Di'
+  step 2: search_rules({"query":"CRO report to Board commercial banks"}) -> '[2] (already shown above)\n\n[1] (already shown above)\n\n[5] (already sho'
+  step 3: search_rules({"query":"CRO report to Board commercial banks"}) -> 'Searching is over. Call submit_findings with every affected clause in '
+  step 4: invalid tool call, asking again
+  step 5: submit_findings({"findings":[{"passage":1,"quote":"To report promptly to the Board / ACB / MD \u0026 CEO about any major chang) -> 'Rejected, fix and resubmit: finding 2: quote is not verbatim in passag'
+  step 6: replied with text, asking for a tool call
+
+Notification requirements and DSIB approval ['33M(1)', '33M(2)']
+  step 1: search_rules({"query":"notification prior intimation five working days CRO appointment Department of Supervision"}) -> '[1] (Reserve Bank of India (Commercial Banks - Compliance Function) Di'
+  step 2: search_rules({"query":"prior intimation appointment CRO Department of Supervision RBI"}) -> '[1] (already shown above)\n\n[6] (Reserve Bank of India (Commercial Bank'
+  step 3: search_rules({"query":"prior intimation CRO appointment Department of Supervision RBI"}) -> '[1] (already shown above)\n\n[6] (already shown above)\n\n[7] (already sho'
+  step 4: submit_findings({"findings":[{"passage":1,"quote":"70. The bank shall provide prior intimation to the Senior Supervisory Manag) -> 'Accepted.'
+
+Candidate profile and communication timing ['33M(3)', '33M(4)']
+  step 1: search_rules({"query":"candidate profile fit and proper intimation request for approval commercial bank appointment communi) -> '[1] (Reserve Bank of India (Commercial Banks - Compliance Function) Di'
+  step 2: search_rules({"query":"appointment communication to candidate after five working days RBI commercial bank"}) -> '[1] (already shown above)\n\n[2] (already shown above)\n\n[3] (already sho'
+  step 3: search_rules({"query":"communication to candidate after five working days RBI approval commercial bank appointment"}) -> '[1] (already shown above)\n\n[2] (already shown above)\n\n[3] (already sho'
+  step 4: submit_findings({"findings":[{"passage":2,"quote":"70. The bank shall provide prior intimation to the Senior Supervisory Manag) -> 'Accepted.'
+
+======================================================================
+8 changes | 39 agent steps | 68310 agent tokens | 8 rules flagged
+
+- Reserve Bank of India (Commercial Banks - Compliance Function) Directions, 2026, page 7
+  "(7) Right of the Compliance function to have access to information necessary to carry out its responsibilities and for pointing out / looking into possible breaches of Compliance policy."
+  * The change expands access requirements, mandating full unconditional access to all records, MIS and minutes for control functions, which goes beyond the current limited right to access information necessary for responsibilities.
+
+- Reserve Bank of India (Commercial Banks - Compliance Function) Directions, 2026, page 11
+  "The bank should provide Compliance officers with access to all information they require and the right to conduct investigation and report the findings to the CCO."
+  * The new rule requires broader, unconditional access to all records for control functions, exceeding the existing provision that only obliges the bank to provide information required for investigations.
+
+- Reserve Bank of India (Commercial Banks - Compliance Function) Directions, 2026, page 17
+  "63. The CCO shall be a senior executive of the bank, preferably in the rank of a General Manager or an equivalent position (not below two levels from the MD & CEO)."
+  * The change adds CRO and HIA to the same rank requirement and explicitly requires Board approval, extending the existing clause.
+
+- Reserve Bank of India (Commercial Banks - Compliance Function) Directions, 2026, page 16
+  "59. The CCO shall have an overall experience of at least 15 years in the banking or financial services, out of which minimum five years shall be in the Audit / Finance / Compliance / Legal / Risk Management functions."
+  * The change introduces a broader, risk‑profile‑based knowledge and experience requirement for CRO, CCO and HIA, which may conflict with or replace the specific years‑of‑experience criteria.
+
+- Reserve Bank of India (Commercial Banks - Compliance Function) Directions, 2026, page 16
+  "The CCO shall not be more than 55 years of age at the time of appointment. Provided that if a person identified as CCO is above the age of 55 years, but had continuous association with the Compliance function either as CCO or otherwise, the age limit of 55 years may be taken as the date from when the continuous association with the Compliance function started for the identified CCO."
+  * The change allows banks to set their own age limits for CRO, CCO and HIA, which conflicts with the existing fixed 55‑year age limit for the CCO.
+
+- Reserve Bank of India (Commercial Banks - Compliance Function) Directions, 2026, page 16
+  "The CCO shall be appointed for a minimum fixed tenure of not less than three years. The ACB / MD & CEO shall factor this requirement while appointing CCO."
+  * The change expands the three‑year minimum tenure requirement to CRO and HIA as well, affecting the clause that currently applies only to the CCO.
+
+- Reserve Bank of India (Commercial Banks - Compliance Function) Directions, 2026, page 18
+  "70. The bank shall provide prior intimation to the Senior Supervisory Manager of the RBI, before appointment, premature transfer / removal of the CCO. Such information should be supported by a detailed profile of the candidate along with the fit and proper certification by the MD & CEO of the bank, confirming that the person meets the prescribed supervisory requirements, and detailed rationale for changes, if any."
+  * The change introduces a new requirement that any premature transfer or removal of CRO, CCO or HIA must be approved by the Board, adding a governance step beyond the existing RBI intimation requirement.
+  * The new change introduces a five‑working‑day prior intimation requirement for CRO, CCO and HIA appointments and extends it to DSIBs, thereby expanding and tightening the existing prior intimation rule for CCO.
+  * The new requirement (33M.3) that intimation/request for approval be accompanied by the candidate’s profile and fit‑and‑proper confirmation overlaps with and may modify this existing clause requiring a detailed profile and fit‑and‑proper certification with the intimation.
+
+- Reserve Bank of India (Commercial Banks - Compliance Function) Directions, 2026, page 17
+  "The CCO may be transferred / removed before completion of the tenure only in exceptional circumstances with the explicit prior approval of the Board after following a well-defined and transparent internal administrative procedure."
+  * The change expands the scope from "exceptional circumstances" to any premature transfer/removal, thereby altering the existing condition for Board approval.
+
+NOT FULLY CHECKED, review by hand:
+- Control function authority, independence and remuneration ['33D(1)', '33D(2)', '33D(3)'] (max_steps)
+- Reporting to board and performance review ['33H(1)', '33H(2)', '33H(3)'] (max_steps)

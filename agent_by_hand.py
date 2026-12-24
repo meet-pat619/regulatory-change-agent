@@ -24,6 +24,7 @@ load_dotenv()
 MODEL = os.environ.get("LLM_MODEL", "openai/gpt-oss-120b")
 P1_URL = os.environ.get("P1_URL", "http://127.0.0.1:8000")
 MAX_STEPS = 12          # model calls, not tool calls
+MAX_SEARCHES = 3        # then the agent must judge what it has read
 K = 5                   # passages per search
 
 SYSTEM = """You find which existing banking rules may be affected by a regulatory change.
@@ -32,6 +33,8 @@ SYSTEM = """You find which existing banking rules may be affected by a regulator
   rarely enough: search separately for each requirement in the change.
 - A clause is affected if it sets a requirement on the same subject for the same kind
   of institution, and the change adds to it, alters it or conflicts with it.
+- When the change covers several roles, functions or institutions, a clause about any
+  one of them is affected. Do not search only for the first one named.
 - The change may not name the document it affects. Judge by subject, not by title.
 - When you have looked for every requirement, call submit_findings once. An empty
   list is a valid answer.
@@ -73,6 +76,7 @@ TOOLS = [
                     "required": ["passage", "quote", "reason"]}}},
             "required": ["findings"]}}},
 ]
+SUBMIT_ONLY = [t for t in TOOLS if t["function"]["name"] == "submit_findings"]
 
 
 # ------------------------------------------- 2. what we accept from the model
@@ -102,6 +106,7 @@ class Run:
     findings: List[Finding] = field(default_factory=list)
     passages: List[dict] = field(default_factory=list)    # passage n is index n-1
     queries: List[str] = field(default_factory=list)
+    searching: bool = True                # False: only submit_findings is offered
     steps: int = 0
     tokens: int = 0
 
@@ -114,10 +119,16 @@ def normalise(s):
     return " ".join(s.lower().split())
 
 
+NOW_SUBMIT = ("Searching is over. Call submit_findings with every affected clause in "
+              "the passages above, or an empty list if there is none.")
+
+
 def search_rules(args, run):
     query = normalise(args.query)
-    if query in run.queries:
-        return "You already ran this search. Try a different requirement, or submit."
+    if query in run.queries:              # repeating itself: it has no new ideas
+        run.searching = False
+    if not run.searching:
+        return NOW_SUBMIT
     try:
         r = requests.post(f"{P1_URL}/search",
                           json={"question": args.query, "k": K}, timeout=60)
@@ -125,6 +136,7 @@ def search_rules(args, run):
     except requests.RequestException as e:
         raise AgentError(f"P1 search failed at {P1_URL}: {e}") from e
     run.queries.append(query)
+    run.searching = len(run.queries) < MAX_SEARCHES
 
     out = []
     for p in r.json()["passages"]:
@@ -133,6 +145,8 @@ def search_rules(args, run):
             continue
         run.passages.append(p)
         out.append(f"[{len(run.passages)}] ({p['title']}, page {p['page']})\n{p['text']}")
+    if not run.searching:
+        out.append(NOW_SUBMIT)
     return "\n\n".join(out) or "No passages found."
 
 
@@ -177,15 +191,19 @@ def run_agent(change, client, log=print):
         try:
             # The API is stateless, so the whole history is sent every time.
             r = client.chat.completions.create(
-                model=MODEL, messages=messages, tools=TOOLS,
+                model=MODEL, messages=messages,
+                tools=TOOLS if run.searching else SUBMIT_ONLY,
                 tool_choice="auto", temperature=0)
         except BadRequestError as e:
-            # Groq answers 400 when the model writes a tool call it can't parse.
+            # Groq answers 400 when the model writes a tool call it can't parse, or
+            # calls a tool it was not offered.
             if e.code != "tool_use_failed":
                 raise
-            log(f"step {run.steps}: malformed tool call, asking again")
+            log(f"step {run.steps}: invalid tool call, asking again")
             messages.append({"role": "user", "content":
-                             "Your last tool call was malformed. Send valid JSON arguments."})
+                             "Your last tool call was invalid. "
+                             + ("Send valid JSON arguments." if run.searching
+                                else NOW_SUBMIT)})
             continue
 
         if r.usage:
