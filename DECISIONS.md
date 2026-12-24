@@ -34,3 +34,17 @@ verbatim in a passage it was shown. Hitting the 12-step limit is a separate stat
 that the clause is affected.
 
 Revisit when: the evaluation measures wrongly flagged clauses.
+
+## Searching and judging are separate calls (Dec 24)
+
+Alternatives: one conversation that searches and then submits its findings.
+
+In one conversation the model kept calling the search tool after it was withdrawn, mixed
+up paragraph and passage numbers, and lost good findings when one quote beside them was
+bad. Now the agent only searches; a fresh call with no tools judges, and code matches each
+quote to its passage. Three runs each on the same input: 5.0 of 5 target rules against
+4.0. The cost is about five weak flags per run, up from two.
+
+Replaces the `submit_findings` decision above, which only the older agent still uses.
+
+Revisit when: the 20-scenario evaluation shows the weak flags outweigh the extra finds.

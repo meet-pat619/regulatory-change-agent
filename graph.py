@@ -2,8 +2,9 @@
 
     START -> extract_changes -> check_change (once per change) -> merge -> END
 
-The hand-written agent runs unchanged inside check_change, but on one small change
-at a time with a fresh history, so no single request can grow past the token limit.
+Each check_change runs the agent from agent_split.py on one small change with a fresh
+history: it searches, then a separate call judges what was found. No single request can
+grow past the token limit, and every change gets its turn.
 
 Needs P1 running:  uvicorn app.api:app        (in the compliance-copilot repo)
 Run:               python graph.py changes/governance-second-amendment-2026.txt
@@ -21,9 +22,10 @@ from openai import APIError, BadRequestError, OpenAI
 from pydantic import BaseModel, ValidationError
 
 import agent_by_hand as agent
+import agent_split
 
-agent.MAX_STEPS = 6     # per change now, not per amendment: Groq's free tier
-                        # allows 100 requests a day
+agent.MAX_STEPS = 6     # only the older one-conversation agent uses this. The graph
+                        # no longer runs it, but compare.py does, as the baseline
 MAX_POINTS = 3          # numbered points per change
 
 
@@ -172,7 +174,8 @@ def build_graph(client):
         out = {"topic": change["topic"], "points": change["points"],
                "steps": 0, "tokens": 0, "findings": []}
         try:
-            run = agent.run_agent(change["text"], client, log=lambda s: print(" ", s))
+            run = agent_split.run_agent(change["text"], client,
+                                        log=lambda s: print(" ", s))
         except APIError as e:
             # One failed change must not lose the others. P1 being down raises
             # AgentError instead, which stops everything: no change could succeed.
