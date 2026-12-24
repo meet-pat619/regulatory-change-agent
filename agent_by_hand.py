@@ -3,11 +3,16 @@
 Given one change from an RBI amendment, find the clauses in P1's corpus that it
 may affect. The model picks the searches; this code runs them, checks the
 evidence, and decides when to stop.
+
+Run:  python agent_by_hand.py                      built-in summary
+      python agent_by_hand.py changes/file.txt     official amendment text
 """
 
 import json
 import os
+import sys
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import List
 
 import requests
@@ -215,7 +220,7 @@ def run_agent(change, client, log=print):
 
 
 # A summary in our own words of RBI's Commercial Banks - Governance Second Amendment
-# (22 Dec 2026, effective 1 Apr 2027). For real use, paste the official text.
+# (22 Dec 2026, effective 1 Apr 2027). The easy test: two changes, neatly split.
 CHANGE = """Applies to commercial banks from 1 April 2027.
 1. The Chief Compliance Officer reports functionally to the Board or a Board
    committee, and only administratively to the MD & CEO.
@@ -224,7 +229,21 @@ CHANGE = """Applies to commercial banks from 1 April 2027.
    Domestic systemically important banks need RBI's prior approval to appoint."""
 
 
+def load_change(argv):
+    """The change to check: a text file if one is given, else the summary above."""
+    if len(argv) < 2:
+        return CHANGE
+    path = Path(argv[1])
+    if not path.is_file():
+        raise SystemExit(f"No such file: {path}")
+    text = path.read_text(encoding="utf-8").strip()
+    if not text:                          # an empty change would "affect nothing"
+        raise SystemExit(f"{path} is empty")
+    return text
+
+
 if __name__ == "__main__":
+    change = load_change(sys.argv)
     key = os.environ.get("GROQ_API_KEY")
     if not key:
         raise SystemExit("GROQ_API_KEY is not set; add it to .env")
@@ -232,7 +251,8 @@ if __name__ == "__main__":
     client = OpenAI(api_key=key, base_url="https://api.groq.com/openai/v1",
                     max_retries=5)
 
-    result = run_agent(CHANGE, client)
+    print(f"change: {len(change)} characters\n")
+    result = run_agent(change, client)
     print(f"\n{result.status} | {result.steps} steps | {len(result.queries)} searches"
           f" | {len(result.passages)} passages | {result.tokens} tokens\n")
     for f in result.findings:
