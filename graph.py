@@ -1,10 +1,12 @@
 """P2 as a LangGraph graph: which existing rules may an RBI amendment affect?
 
-    START -> extract_changes -> check_change (once per change) -> merge -> END
+    START -> extract_changes -> check_change (once per change) -> merge
+          -> match_answers -> END
 
 Each check_change runs the agent from agent_split.py on one small change with a fresh
 history: it searches, then a separate call judges what was found. No single request can
-grow past the token limit, and every change gets its turn.
+grow past the token limit, and every change gets its turn. match_answers then marks which
+saved P1 answers relied on a rule that is changing.
 
 Needs P1 running:  uvicorn app.api:app        (in the compliance-copilot repo)
 Run:               python graph.py changes/governance-second-amendment-2026.txt
@@ -23,6 +25,7 @@ from pydantic import BaseModel, ValidationError
 
 import agent_by_hand as agent
 import agent_split
+import answers
 
 agent.MAX_STEPS = 6     # only the older one-conversation agent uses this. The graph
                         # no longer runs it, but compare.py does, as the baseline
@@ -39,6 +42,7 @@ class State(TypedDict):
     # reducer: it joins their lists. Without one LangGraph refuses the update.
     results: Annotated[List[dict], operator.add]
     findings: List[dict]
+    answers: List[dict]
 
 
 # ------------------------------------------------------ 2. splitting by code
@@ -158,6 +162,12 @@ def merge(state):
     return {"findings": merged}
 
 
+def match_answers(state):
+    """Which saved answers relied on a rule this amendment affects? No model needed."""
+    return {"answers": answers.check(answers.load(), state["results"],
+                                     state["amendment"])}
+
+
 # ----------------------------------------------------------------- 4. graph
 
 def build_graph(client):
@@ -178,14 +188,16 @@ def build_graph(client):
                                         log=lambda s: print(" ", s))
         except APIError as e:
             # One failed change must not lose the others. P1 being down raises
-            # AgentError instead, which stops everything: no change could succeed.
+            # ToolFailed instead, which stops everything: no change could succeed.
             print(f"  failed: {e}")
             return {"results": [{**out, "status": "error"}]}
         out.update(status=run.status, steps=run.steps, tokens=run.tokens)
         for f in run.findings:
             p = run.passages[f.passage - 1]
+            number, paragraph = answers.paragraph_of(f.quote, p["text"])
             out["findings"].append({"filename": p["filename"], "title": p["title"],
-                                    "page": p["page"], "quote": f.quote,
+                                    "page": p["page"], "number": number,
+                                    "paragraph": paragraph, "quote": f.quote,
                                     "reason": f.reason})
         return {"results": [out]}
 
@@ -193,10 +205,12 @@ def build_graph(client):
     g.add_node("extract_changes", extract_changes)
     g.add_node("check_change", check_change)
     g.add_node("merge", merge)
+    g.add_node("match_answers", match_answers)
     g.add_edge(START, "extract_changes")
     g.add_conditional_edges("extract_changes", fan_out, ["check_change"])
     g.add_edge("check_change", "merge")              # waits for every copy
-    g.add_edge("merge", END)
+    g.add_edge("merge", "match_answers")
+    g.add_edge("match_answers", END)
     return g.compile()
 
 
@@ -217,6 +231,14 @@ def report(state):
         print("NOT FULLY CHECKED, review by hand:")
         for r in unchecked:
             print(f"- {r['topic']} {r['points']} ({r['status']})")
+
+    print("\nSAVED ANSWERS")
+    for a in state["answers"]:
+        print(f"[{a['status']}] {a['question']}")
+        for reason in a["reasons"]:
+            print(f"    * {reason}")
+    if not state["answers"]:
+        print("none saved yet, see answers.py")
 
 
 if __name__ == "__main__":
