@@ -16,11 +16,17 @@ from agent_by_hand import normalise
 
 # ------------------------------------------------------------------- header
 
-INSTITUTIONS = ["commercial banks", "small finance banks", "payments banks",
-                "local area banks", "regional rural banks", "urban co-operative banks",
-                "rural co-operative banks", "all india financial institutions",
-                "non-banking financial companies", "credit information companies",
-                "asset reconstruction companies"]
+# Who RBI writes rules for. An amendment for anyone not listed loses that line, so add new
+# ones here. Longer names come first: "banks" is also part of most of the others.
+INSTITUTIONS = sorted(
+    ["commercial banks", "small finance banks", "payments banks", "local area banks",
+     "regional rural banks", "urban co-operative banks", "rural co-operative banks",
+     "co-operative banks", "all india financial institutions",
+     "non-banking financial companies", "credit information companies",
+     "asset reconstruction companies", "payment system providers",
+     "payment system operators", "authorised dealers", "market-makers", "issuers",
+     "persons resident outside india", "non-banks", "banks"], key=len, reverse=True)
+WHO = re.compile(r"\b(?:" + "|".join(map(re.escape, INSTITUTIONS)) + r")\b", re.I)
 DATE = re.compile(r"\bfrom (\d{1,2} (?:January|February|March|April|May|June|July|August|"
                   r"September|October|November|December) \d{4})\b")
 
@@ -28,7 +34,7 @@ DATE = re.compile(r"\bfrom (\d{1,2} (?:January|February|March|April|May|June|Jul
 def clean_header(header):
     """Rebuild the header from known institutions and a date. Nothing else survives."""
     text = " ".join(header.split())
-    who = [i for i in INSTITUTIONS if i in text.lower()]
+    who = list(dict.fromkeys(m.group().lower() for m in WHO.finditer(text)))
     when = DATE.search(text)
     if not who:
         return f"Applies from {when.group(1)}." if when else ""

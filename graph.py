@@ -68,7 +68,7 @@ class State(TypedDict):
 # RBI numbers everything, so code can list every point. The model only groups
 # them, which means it cannot silently drop one.
 
-PARAGRAPH = re.compile(r"^(\d+[A-Z]*)\.\s", re.M)    # "33D. "
+PARAGRAPH = re.compile(r"^(\d+[A-Z]*)\.\s(?!\|)", re.M)    # "33D. ", not a table row "4. |"
 POINT = re.compile(r"^\((\d+)\)\s", re.M)            # "(3) "
 
 
@@ -86,12 +86,19 @@ def split_points(amendment):
     """Returns (header, {"33D(3)": "33D. The above ... shall:\\n(3) not have ..."})."""
     header, paragraphs = cut(PARAGRAPH, amendment)
     points = {}
+
+    def add(label, text):
+        # RBI repeats numbers, for example in a contents page or a list inside a list.
+        # The later point must not replace the earlier one.
+        copies = sum(k == label or k.startswith(f"{label} #") for k in points)
+        points[f"{label} #{copies + 1}" if copies else label] = text
+
     for number, body in paragraphs:
         intro, parts = cut(POINT, body)
         if not parts:
-            points[number] = body
+            add(number, body)
         for n, part in parts:
-            points[f"{number}({n})"] = f"{intro}\n{part}"
+            add(f"{number}({n})", f"{intro}\n{part}")
     return header, points or {"all": amendment}
 
 
@@ -156,6 +163,28 @@ def make_changes(amendment, groups):
     for p in unused:                                 # whatever the model left out
         add(f"Point {p}", [p])
     return changes
+
+
+def check_change(change, client, log=print):
+    """Run the agent on one change. Returns what it found and whether it finished."""
+    out = {"topic": change["topic"], "points": change["points"],
+           "steps": 0, "tokens": 0, "findings": []}
+    try:
+        run = agent_split.run_agent(change["text"], client, log=log)
+    except APIError as e:
+        # One failed change must not lose the others. P1 being down raises
+        # ToolFailed instead, which stops everything: no change could succeed.
+        log(f"failed: {e}")
+        return {**out, "status": "error"}
+    out.update(status=run.status, steps=run.steps, tokens=run.tokens)
+    for f in run.findings:
+        p = run.passages[f.passage - 1]
+        number, paragraph = answers.paragraph_of(f.quote, p["text"])
+        out["findings"].append({"filename": p["filename"], "title": p["title"],
+                                "page": p["page"], "number": number,
+                                "paragraph": paragraph, "quote": f.quote,
+                                "reason": f.reason})
+    return out
 
 
 def fan_out(state):
@@ -244,35 +273,15 @@ def build_graph(client, checkpointer=None):
         print(f"{len(points)} points -> {len(changes)} changes")
         return {"changes": changes}
 
-    def check_change(change):
+    def check_one_change(change):
         with AT_ONCE:
-            return check_one(change)
-
-    def check_one(change):
-        print(f"\n{change['topic']} {change['points']}")
-        out = {"topic": change["topic"], "points": change["points"],
-               "steps": 0, "tokens": 0, "findings": []}
-        try:
-            run = agent_split.run_agent(change["text"], client,
-                                        log=lambda s: print(" ", s))
-        except APIError as e:
-            # One failed change must not lose the others. P1 being down raises
-            # ToolFailed instead, which stops everything: no change could succeed.
-            print(f"  failed: {e}")
-            return {"results": [{**out, "status": "error"}]}
-        out.update(status=run.status, steps=run.steps, tokens=run.tokens)
-        for f in run.findings:
-            p = run.passages[f.passage - 1]
-            number, paragraph = answers.paragraph_of(f.quote, p["text"])
-            out["findings"].append({"filename": p["filename"], "title": p["title"],
-                                    "page": p["page"], "number": number,
-                                    "paragraph": paragraph, "quote": f.quote,
-                                    "reason": f.reason})
-        return {"results": [out]}
+            print(f"\n{change['topic']} {change['points']}")
+            return {"results": [check_change(change, client,
+                                             log=lambda s: print(" ", s))]}
 
     g = StateGraph(State)
     g.add_node("extract_changes", extract_changes)
-    g.add_node("check_change", check_change)
+    g.add_node("check_change", check_one_change)
     g.add_node("merge", merge)
     g.add_node("match_answers", match_answers)
     g.add_node("draft_tickets", draft_tickets)
@@ -281,80 +290,3 @@ def build_graph(client, checkpointer=None):
     g.add_edge(START, "extract_changes")
     g.add_conditional_edges("extract_changes", fan_out, ["check_change"])
     g.add_edge("check_change", "merge")              # waits for every copy
-    g.add_edge("merge", "match_answers")
-    g.add_edge("match_answers", "draft_tickets")
-    g.add_conditional_edges("draft_tickets", anything_to_review, ["review", END])
-    g.add_edge("review", "file_tickets")
-    g.add_edge("file_tickets", END)
-    return g.compile(checkpointer=checkpointer)
-
-
-def run_config(run_id):
-    # Not max_concurrency 1: LangGraph saves results with the same workers that run the
-    # steps, so with one worker nothing is saved until every change is done and a crash
-    # loses them all. AT_ONCE does the limiting instead.
-    return {"configurable": {"thread_id": run_id}, "max_concurrency": 64}
-
-
-def warn(amendment):
-    found = guard.suspicious(amendment)
-    if found:
-        print("\nWARNING: this amendment has text that looks aimed at software, not banks. "
-              "Check\nthat the file is genuine, and do not rely on the reasons below:")
-        for sentence in found:
-            print(f"  > {sentence}")
-
-
-def report(state):
-    results, findings = state["results"], state["findings"]
-    print("\n" + "=" * 70)
-    warn(state["amendment"])
-    print(f"{len(results)} changes | {sum(r['steps'] for r in results)} agent steps"
-          f" | {sum(r['tokens'] for r in results)} agent tokens"
-          f" | {len(findings)} rules flagged\n")
-    for f in findings:
-        print(f"- {f['title']}, page {f['page']}\n  \"{f['quote']}\"")
-        for reason in f["reasons"]:
-            print(f"  * {reason}")
-        print()
-    # "We could not check this" must never look like "nothing is affected".
-    unchecked = [r for r in results if r["status"] != "submitted"]
-    if unchecked:
-        print("NOT FULLY CHECKED, review by hand:")
-        for r in unchecked:
-            print(f"- {r['topic']} {r['points']} ({r['status']})")
-
-    print("\nSAVED ANSWERS")
-    for a in state["answers"]:
-        print(f"[{a['status']}] {a['question']}")
-        for reason in a["reasons"]:
-            print(f"    * {reason}")
-    if not state["answers"]:
-        print("none saved yet, see answers.py")
-
-
-if __name__ == "__main__":
-    key = os.environ.get("GROQ_API_KEY")
-    if not key:
-        raise SystemExit("GROQ_API_KEY is not set; add it to .env")
-    client = OpenAI(api_key=key, base_url="https://api.groq.com/openai/v1",
-                    max_retries=5)
-
-    if sys.argv[1:2] == ["--resume"]:
-        run_id, start = sys.argv[2], None            # None: carry on from what is saved
-    else:
-        name = Path(sys.argv[1]).stem if len(sys.argv) > 1 else "built-in-summary"
-        run_id = f"{name}-{time.strftime('%m%d-%H%M%S')}"
-        start = {"name": name, "amendment": agent.load_change(sys.argv)}
-    print(f"run id: {run_id}")
-
-    with PostgresSaver.from_conn_string(DATABASE_URL) as saver:
-        saver.setup()                                # creates its tables the first time
-        graph = build_graph(client, saver)
-        config = run_config(run_id)
-        if start is None and not graph.get_state(config).next:
-            raise SystemExit("Nothing to resume: no such run, or it already finished.")
-        # sync: each step is saved before the next begins
-        report(graph.invoke(start, config, durability="sync"))
-        if "review" in graph.get_state(config).next:
-            print(f"\nPAUSED for a person. Decide with:\n  python review.py {run_id}")
