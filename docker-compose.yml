@@ -1,0 +1,16 @@
+# Local Postgres for LangGraph's saved progress. Development only: the password is
+# not a secret, and the port is reachable from this machine alone.
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: p2
+      POSTGRES_PASSWORD: p2
+      POSTGRES_DB: p2
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+volumes:
+  pgdata:

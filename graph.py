@@ -1,41 +1,57 @@
-"""P2 as a LangGraph graph: which existing rules may an RBI amendment affect?
+"""P2 as a LangGraph graph: which saved answers does an RBI amendment put at risk?
 
     START -> extract_changes -> check_change (once per change) -> merge
-          -> match_answers -> END
+          -> match_answers -> draft_tickets -> review (pauses) -> file_tickets -> END
 
 Each check_change runs the agent from agent_split.py on one small change with a fresh
 history: it searches, then a separate call judges what was found. No single request can
 grow past the token limit, and every change gets its turn. match_answers then marks which
 saved P1 answers relied on a rule that is changing.
 
-Needs P1 running:  uvicorn app.api:app        (in the compliance-copilot repo)
-Run:               python graph.py changes/governance-second-amendment-2026.txt
+The run then stops until a person decides on each draft ticket, using review.py. Progress
+is saved to Postgres after every step, so this program can close while it waits.
+
+Needs P1 and Postgres:   uvicorn app.api:app   (in the compliance-copilot repo)
+                         docker compose up -d
+Run:                     python graph.py changes/governance-second-amendment-2026.txt
+Continue a crashed run:  python graph.py --resume <run id>
 """
 
 import operator
 import os
 import re
 import sys
-from typing import Annotated, List, TypedDict
+import threading
+import time
+from contextlib import closing
+from pathlib import Path
+from typing import Annotated, Dict, List, TypedDict
 
+from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.graph import END, START, StateGraph
-from langgraph.types import Send
+from langgraph.types import Send, interrupt
 from openai import APIError, BadRequestError, OpenAI
 from pydantic import BaseModel, ValidationError
 
 import agent_by_hand as agent
 import agent_split
 import answers
+import mcp_client
+import mcp_server
 
+DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://p2:p2@localhost:5432/p2")
 agent.MAX_STEPS = 6     # only the older one-conversation agent uses this. The graph
                         # no longer runs it, but compare.py does, as the baseline
 MAX_POINTS = 3          # numbered points per change
+AT_ONCE = threading.Semaphore(1)    # changes checked at a time: they share one
+                                    # tokens-per-minute limit
 
 
 # ----------------------------------------------------------------- 1. state
 # The shared clipboard. A node returns only the keys it wants to update.
 
 class State(TypedDict):
+    name: str                                        # of the amendment, for tickets
     amendment: str
     changes: List[dict]                              # {topic, points, text}
     # Many check_change runs write here in the same step. operator.add is the
@@ -43,6 +59,8 @@ class State(TypedDict):
     results: Annotated[List[dict], operator.add]
     findings: List[dict]
     answers: List[dict]
+    tickets: List[dict]
+    decisions: Dict[str, str]                        # ticket id -> approve | reject
 
 
 # ------------------------------------------------------ 2. splitting by code
@@ -168,9 +186,54 @@ def match_answers(state):
                                      state["amendment"])}
 
 
+# Drafting, asking and filing are three nodes on purpose. When a paused node resumes it
+# runs again from its first line, so anything saved before the pause would be saved twice.
+
+def draft_tickets(state):
+    """One draft per affected answer, saved through the MCP server."""
+    findings = [f for r in state["results"] for f in r["findings"]]
+    tickets = []
+    for a in state["answers"]:
+        hit = [c for c in a["rules"] if any(answers.same_rule(c, f) for f in findings)]
+        if not hit:
+            continue
+        saved = mcp_client.connect().call(
+            "draft_ticket",
+            amendment=state["name"],
+            rule="; ".join(f"{c['title']}, para {c['number'] or '?'}, page {c['page']}"
+                           for c in hit),
+            quote="\n".join(c["quote"] for c in hit),
+            reason=f"Saved answer at risk: {a['question']}\n" + "\n".join(a["reasons"]))
+        tickets.append({"id": saved["id"], "question": a["question"],
+                        "answer": a["answer"], "status": a["status"],
+                        "rule": saved["rule"], "reasons": a["reasons"]})
+    return {"tickets": tickets}
+
+
+def anything_to_review(state):
+    return "review" if state["tickets"] else END
+
+
+def review(state):
+    """Stop here until a person has decided. Nothing else may happen in this node."""
+    return {"decisions": interrupt({"tickets": state["tickets"]})}
+
+
+def file_tickets(state):
+    """Apply the person's decisions. Anything but a clear decision leaves a draft."""
+    outcome = {"approve": "filed", "reject": "rejected"}
+    with closing(mcp_server.database()) as db, db:
+        for t in state["tickets"]:
+            status = outcome.get(state["decisions"].get(str(t["id"])))
+            if status:
+                db.execute("UPDATE tickets SET status = ? WHERE id = ? "
+                           "AND status = 'draft'", (status, t["id"]))
+    return {}
+
+
 # ----------------------------------------------------------------- 4. graph
 
-def build_graph(client):
+def build_graph(client, checkpointer=None):
     # These two nodes need the API client, so they are defined where they can see it.
 
     def extract_changes(state):
@@ -180,6 +243,10 @@ def build_graph(client):
         return {"changes": changes}
 
     def check_change(change):
+        with AT_ONCE:
+            return check_one(change)
+
+    def check_one(change):
         print(f"\n{change['topic']} {change['points']}")
         out = {"topic": change["topic"], "points": change["points"],
                "steps": 0, "tokens": 0, "findings": []}
@@ -206,12 +273,25 @@ def build_graph(client):
     g.add_node("check_change", check_change)
     g.add_node("merge", merge)
     g.add_node("match_answers", match_answers)
+    g.add_node("draft_tickets", draft_tickets)
+    g.add_node("review", review)
+    g.add_node("file_tickets", file_tickets)
     g.add_edge(START, "extract_changes")
     g.add_conditional_edges("extract_changes", fan_out, ["check_change"])
     g.add_edge("check_change", "merge")              # waits for every copy
     g.add_edge("merge", "match_answers")
-    g.add_edge("match_answers", END)
-    return g.compile()
+    g.add_edge("match_answers", "draft_tickets")
+    g.add_conditional_edges("draft_tickets", anything_to_review, ["review", END])
+    g.add_edge("review", "file_tickets")
+    g.add_edge("file_tickets", END)
+    return g.compile(checkpointer=checkpointer)
+
+
+def run_config(run_id):
+    # Not max_concurrency 1: LangGraph saves results with the same workers that run the
+    # steps, so with one worker nothing is saved until every change is done and a crash
+    # loses them all. AT_ONCE does the limiting instead.
+    return {"configurable": {"thread_id": run_id}, "max_concurrency": 64}
 
 
 def report(state):
@@ -242,12 +322,27 @@ def report(state):
 
 
 if __name__ == "__main__":
-    amendment = agent.load_change(sys.argv)
     key = os.environ.get("GROQ_API_KEY")
     if not key:
         raise SystemExit("GROQ_API_KEY is not set; add it to .env")
     client = OpenAI(api_key=key, base_url="https://api.groq.com/openai/v1",
                     max_retries=5)
-    # One change at a time: they all share one tokens-per-minute limit.
-    report(build_graph(client).invoke({"amendment": amendment},
-                                      config={"max_concurrency": 1}))
+
+    if sys.argv[1:2] == ["--resume"]:
+        run_id, start = sys.argv[2], None            # None: carry on from what is saved
+    else:
+        name = Path(sys.argv[1]).stem if len(sys.argv) > 1 else "built-in-summary"
+        run_id = f"{name}-{time.strftime('%m%d-%H%M%S')}"
+        start = {"name": name, "amendment": agent.load_change(sys.argv)}
+    print(f"run id: {run_id}")
+
+    with PostgresSaver.from_conn_string(DATABASE_URL) as saver:
+        saver.setup()                                # creates its tables the first time
+        graph = build_graph(client, saver)
+        config = run_config(run_id)
+        if start is None and not graph.get_state(config).next:
+            raise SystemExit("Nothing to resume: no such run, or it already finished.")
+        # sync: each step is saved before the next begins
+        report(graph.invoke(start, config, durability="sync"))
+        if "review" in graph.get_state(config).next:
+            print(f"\nPAUSED for a person. Decide with:\n  python review.py {run_id}")

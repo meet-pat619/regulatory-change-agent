@@ -4,3 +4,5 @@ python-dotenv
 pydantic
 langgraph
 mcp[cli]
+langgraph-checkpoint-postgres
+psycopg[binary,pool]
