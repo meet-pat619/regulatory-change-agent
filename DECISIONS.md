@@ -73,3 +73,26 @@ First live run: 3 of 4 answers right. The false alarm came from a weak flag, not
 matching.
 
 Revisit when: a paragraph split across two chunks causes a missed match.
+
+## Runs pause in Postgres for a person (Dec 26)
+
+Alternatives: ask in the terminal while the program waits; file tickets automatically.
+
+A reviewer may answer hours later, so each step is saved and the program can close.
+Drafting, review and filing are separate steps, because a paused step reruns from its
+first line. A person alone is not a safeguard: the first review got 2 of 4 tickets wrong
+from a screen that showed the model's opinion. It now shows the amendment's own words.
+
+Revisit when: more than one person reviews the same run.
+
+## Injection defences are code, and the noisy alarm stays (Dec 27)
+
+Alternatives: rely on the prompt; a test rule the judge finds more easily.
+
+The prompt already said to ignore instructions, and one hidden sentence still took the
+agent from 5 of 5 rules to 0. Code now rebuilds the header, and plants a fake affected
+rule in each judgement; a judge that misses it twice leaves that change unchecked. This
+leaves 8% of changes unchecked in normal runs. An easier test rule cut that to 3%, but a
+real rule was then lost four times in changes marked as checked, so it was rejected.
+
+Revisit when: the evaluation shows a way to cut false alarms with no silent losses.
