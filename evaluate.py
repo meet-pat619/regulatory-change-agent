@@ -14,9 +14,6 @@ Needs P1 running. Run:
     python evaluate.py --show <file>         print the scores again, no model calls
     python evaluate.py --recheck <file>      the same, after applying today's institution
                                              check to flags saved before it existed
-    python evaluate.py --sort <file>         recheck, then sort the saved flags into
-                                             changed and related: one call per change,
-                                             no searching, and P1 is not needed
 """
 
 import json
@@ -29,7 +26,6 @@ from openai import OpenAI
 
 import graph
 import guard
-import sorter
 from agent_by_hand import normalise
 
 SCENARIOS = json.loads(Path("scenarios.json").read_text(encoding="utf-8"))
@@ -67,24 +63,6 @@ def recheck(done):
     return done
 
 
-def sort_saved(done, client, path):
-    """Run only the sorting step on saved flags, so nothing else can differ."""
-    for s in SCENARIOS:
-        text = Path("changes", f"{s['change']}.txt").read_text(encoding="utf-8")
-        print(f"\n{s['id']}. {s['change']}")
-        for r in done.get(str(s["id"]), []):
-            if not r["findings"]:
-                continue
-            group = graph.Group(topic=r["topic"], points=r["points"])
-            change = graph.make_changes(text, [group])[0]
-            r["findings"], r["related"], tokens = sorter.sort_flags(
-                change["text"], r["findings"], client, lambda line: print("   ", line))
-            r["steps"] += 1
-            r["tokens"] += tokens
-        path.write_text(json.dumps(done, indent=1, ensure_ascii=False), encoding="utf-8")
-    return done
-
-
 # ----------------------------------------------------------------- scoring
 
 def matches(finding, rule):
@@ -106,14 +84,9 @@ def score(scenario, results):
         if not any(matches(f, rule) for rule in expected):
             extra.setdefault((f["filename"], f["number"] or f["quote"]), f)
     unchecked = [r for r in results if r["status"] != "submitted"]
-    related = [f for r in results for f in r.get("related", [])]
-    missed = []
-    for m in scenario["must"]:
-        if not any(matches(f, m) for f in findings):
-            missed.append({**m, "sorted_away": any(matches(f, m) for f in related)})
+    missed = [m for m in scenario["must"] if not any(matches(f, m) for f in findings)]
     return {"found": len(scenario["must"]) - len(missed), "missed": missed,
             "extra": list(extra.values()), "changes": len(results),
-            "related": len({(f["filename"], f["number"] or f["quote"]) for f in related}),
             "unchecked": len(unchecked),
             "silent": 0 if unchecked else len(missed),
             "calls": sum(r["steps"] for r in results),
@@ -137,8 +110,7 @@ def report(done):
             for x in r[key]:
                 if key == "missed":
                     print(f"  {s['id']:2}  {x['file']}, {x['rule']}"
-                          + ("  SILENT" if r["silent"] else "")
-                          + ("  sorted as related" if x["sorted_away"] else ""))
+                          + ("  SILENT" if r["silent"] else ""))
                 else:
                     print(f"  {s['id']:2}  {x['filename']}, para {x['number'] or '?'}, "
                           f"page {x['page']}: {x['quote'][:70]}")
@@ -149,9 +121,7 @@ def report(done):
     found = sum(r["found"] for _, r in counted)
     alarms = sum(bool(r["extra"]) for _, r in nothing)
     silent = sum(r["silent"] for _, r in counted)
-    print(f"\n{len(counted)} scenarios counted (not {TUNED_ON}, which was tuned on): "
-          f"{sum(len(r['extra']) for _, r in counted)} extra flags, "
-          f"{sum(r['related'] for _, r in counted)} rules sorted as related")
+    print(f"\n{len(counted)} scenarios counted (not {TUNED_ON}, which was tuned on)")
     if len(rows) < len(SCENARIOS):
         print("Not all scenarios have run, so the pass marks do not apply yet.")
     print(f"  must-find rules found    {found}/{total}   needs at least {MIN_FOUND}"
@@ -192,8 +162,6 @@ if __name__ == "__main__":
         saved = json.loads(Path(args[1]).read_text(encoding="utf-8"))
         report(recheck(saved) if args[0] == "--recheck" else saved)
         raise SystemExit
-    if args[:1] == ["--sort"] and not Path(args[1]).is_file():
-        raise SystemExit(f"No such file: {args[1]}")
     resume = Path(args[1]) if args[:1] == ["--resume"] else None
     if resume and not resume.is_file():
         raise SystemExit(f"No such file: {resume}")
@@ -201,12 +169,6 @@ if __name__ == "__main__":
     if not key:
         raise SystemExit("GROQ_API_KEY is not set; add it to .env")
     Path("runs").mkdir(exist_ok=True)
-    groq = OpenAI(api_key=key, base_url="https://api.groq.com/openai/v1", max_retries=5)
-    if args[:1] == ["--sort"]:
-        saved = json.loads(Path(args[1]).read_text(encoding="utf-8"))
-        target = Path("runs", f"sorted-{time.strftime('%Y-%m-%d-%H%M')}.json")
-        report(sort_saved(recheck(saved), groq, target))
-        print(f"\nsaved to {target}")
-        raise SystemExit
-    main(groq, resume or Path("runs", f"evaluate-{time.strftime('%Y-%m-%d-%H%M')}.json"),
+    main(OpenAI(api_key=key, base_url="https://api.groq.com/openai/v1", max_retries=5),
+         resume or Path("runs", f"evaluate-{time.strftime('%Y-%m-%d-%H%M')}.json"),
          [] if resume else [int(a) for a in args])
