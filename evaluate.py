@@ -12,6 +12,8 @@ Needs P1 running. Run:
     python evaluate.py 12 13                 only these scenarios
     python evaluate.py --resume <file>       finish a run that stopped or had errors
     python evaluate.py --show <file>         print the scores again, no model calls
+    python evaluate.py --recheck <file>      the same, after applying today's institution
+                                             check to flags saved before it existed
 """
 
 import json
@@ -23,6 +25,7 @@ from pathlib import Path
 from openai import OpenAI
 
 import graph
+import guard
 from agent_by_hand import normalise
 
 SCENARIOS = json.loads(Path("scenarios.json").read_text(encoding="utf-8"))
@@ -47,6 +50,17 @@ def run_scenario(scenario, client):
         r = results[-1]
         print(f"    {r['status']:17}{len(r['findings']):2} findings  {r['topic'][:60]}")
     return results
+
+
+def recheck(done):
+    """Set aside rules for other institutions in results saved without that check."""
+    for s in SCENARIOS:
+        text = Path("changes", f"{s['change']}.txt").read_text(encoding="utf-8")
+        who = guard.institutions(graph.split_points(text)[0])
+        for r in done.get(str(s["id"]), []):
+            r["findings"] = [f for f in r["findings"]
+                             if not guard.other_institution(who, f["title"])]
+    return done
 
 
 # ----------------------------------------------------------------- scoring
@@ -144,8 +158,9 @@ def main(client, path, only=()):
 
 if __name__ == "__main__":
     args = sys.argv[1:]
-    if args[:1] == ["--show"]:
-        report(json.loads(Path(args[1]).read_text(encoding="utf-8")))
+    if args[:1] in (["--show"], ["--recheck"]):
+        saved = json.loads(Path(args[1]).read_text(encoding="utf-8"))
+        report(recheck(saved) if args[0] == "--recheck" else saved)
         raise SystemExit
     resume = Path(args[1]) if args[:1] == ["--resume"] else None
     if resume and not resume.is_file():

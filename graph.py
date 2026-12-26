@@ -54,7 +54,7 @@ AT_ONCE = threading.Semaphore(1)    # changes checked at a time: they share one
 class State(TypedDict):
     name: str                                        # of the amendment, for tickets
     amendment: str
-    changes: List[dict]                              # {topic, points, text}
+    changes: List[dict]                              # {topic, points, who, text}
     # Many check_change runs write here in the same step. operator.add is the
     # reducer: it joins their lists. Without one LangGraph refuses the update.
     results: Annotated[List[dict], operator.add]
@@ -143,6 +143,7 @@ def ask_for_groups(points, client):
 def make_changes(amendment, groups):
     """Turn groups into changes, using the official text. Every point is used once."""
     header, points = split_points(amendment)
+    who = guard.institutions(header)
     header = guard.clean_header(header)              # every change carries it
     unused = dict(points)
     changes = []
@@ -151,7 +152,7 @@ def make_changes(amendment, groups):
         for i in range(0, len(labels), MAX_POINTS):
             part = labels[i:i + MAX_POINTS]
             text = "\n\n".join(points[p] for p in part)
-            changes.append({"topic": topic, "points": part,
+            changes.append({"topic": topic, "points": part, "who": who,
                             "text": f"{header}\nTopic: {topic}\n\n{text}".strip()})
 
     for g in groups:
@@ -168,7 +169,7 @@ def make_changes(amendment, groups):
 def check_change(change, client, log=print):
     """Run the agent on one change. Returns what it found and whether it finished."""
     out = {"topic": change["topic"], "points": change["points"],
-           "steps": 0, "tokens": 0, "findings": []}
+           "steps": 0, "tokens": 0, "findings": [], "set_aside": []}
     try:
         run = agent_split.run_agent(change["text"], client, log=log)
     except APIError as e:
@@ -180,10 +181,15 @@ def check_change(change, client, log=print):
     for f in run.findings:
         p = run.passages[f.passage - 1]
         number, paragraph = answers.paragraph_of(f.quote, p["text"])
-        out["findings"].append({"filename": p["filename"], "title": p["title"],
-                                "page": p["page"], "number": number,
-                                "paragraph": paragraph, "quote": f.quote,
-                                "reason": f.reason})
+        # The prompt asks for the same kind of institution. On Dec 27 the judge still
+        # flagged 28 commercial bank rules for other institutions, so code decides.
+        others = guard.other_institution(change.get("who", []), p["title"])
+        out["set_aside" if others else "findings"].append({
+            "filename": p["filename"], "title": p["title"],
+            "page": p["page"], "number": number, "paragraph": paragraph,
+            "quote": f.quote, "reason": f.reason})
+    if out["set_aside"]:
+        log(f"set aside: {len(out['set_aside'])} rules for other institutions")
     return out
 
 
@@ -325,6 +331,12 @@ def report(state):
         print(f"- {f['title']}, page {f['page']}\n  \"{f['quote']}\"")
         for reason in f["reasons"]:
             print(f"  * {reason}")
+        print()
+    others = {(f["title"], f["quote"]) for r in results for f in r.get("set_aside", [])}
+    if others:
+        print(f"SET ASIDE, {len(others)} quotes from rules for other institutions:")
+        for title in sorted({t for t, _ in others}):
+            print(f"- {title}")
         print()
     # "We could not check this" must never look like "nothing is affected".
     unchecked = [r for r in results if r["status"] != "submitted"]
