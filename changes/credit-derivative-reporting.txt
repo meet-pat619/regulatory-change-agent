@@ -1,0 +1,3 @@
+Applies to market-makers in credit derivatives from 1 April 2027.
+
+1. A market-maker shall report every over-the-counter credit derivative transaction to the trade repository of Clearing Corporation of India Ltd. within 15 minutes of the transaction.

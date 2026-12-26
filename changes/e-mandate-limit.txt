@@ -1,0 +1,3 @@
+Applies to issuers of cards, prepaid instruments and UPI from 1 April 2027.
+
+1. Recurring transactions under an e-mandate may be authorised without an additional factor of authentication up to ₹25,000 per transaction. An additional factor of authentication is required above this amount.

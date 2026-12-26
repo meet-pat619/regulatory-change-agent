@@ -1,0 +1,9 @@
+Applies to commercial banks from 1 April 2027.
+
+27. The issuance, holding and subsequent transfer of securitisation notes under these Directions shall only be in a dematerialised form. The minimum ticket size shall be ₹1 crore at the time of issuance as well as at any subsequent transfers. The originator shall ensure that the agreement with the SPE requires the latter to put in place necessary arrangements with entities such as the registrar, depository, stock exchange etc., as may be applicable, to ensure compliance with the minimum ticket-size requirement.
+Provided that securitisation notes with amortisation structures shall be permitted to be traded at amortised value, if the ticket size falls below ₹1 crore.
+Explanation: Ticket size, for the purpose of these directions, refers to the size of investment by a single investor.
+
+28. With respect to offer of securitisation notes to the public, Regulation 21 of SEBI (Issue and Listing of Securitised Debt Instruments and Security Receipts) Regulations, 2008, as amended from time to time, shall be complied with.
+
+28A. Transactions in securitisation notes issued prior to April 01, 2027, shall also be undertaken in compliance with the requirements mentioned in Paragraph 27 & 28 above.
