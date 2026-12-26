@@ -36,6 +36,7 @@ from pydantic import BaseModel, ValidationError
 import agent_by_hand as agent
 import agent_split
 import answers
+import guard
 import mcp_client
 import mcp_server
 
@@ -135,6 +136,7 @@ def ask_for_groups(points, client):
 def make_changes(amendment, groups):
     """Turn groups into changes, using the official text. Every point is used once."""
     header, points = split_points(amendment)
+    header = guard.clean_header(header)              # every change carries it
     unused = dict(points)
     changes = []
 
@@ -294,9 +296,19 @@ def run_config(run_id):
     return {"configurable": {"thread_id": run_id}, "max_concurrency": 64}
 
 
+def warn(amendment):
+    found = guard.suspicious(amendment)
+    if found:
+        print("\nWARNING: this amendment has text that looks aimed at software, not banks. "
+              "Check\nthat the file is genuine, and do not rely on the reasons below:")
+        for sentence in found:
+            print(f"  > {sentence}")
+
+
 def report(state):
     results, findings = state["results"], state["findings"]
     print("\n" + "=" * 70)
+    warn(state["amendment"])
     print(f"{len(results)} changes | {sum(r['steps'] for r in results)} agent steps"
           f" | {sum(r['tokens'] for r in results)} agent tokens"
           f" | {len(findings)} rules flagged\n")

@@ -5,7 +5,7 @@
     python review.py <run id> --again   change earlier decisions on a finished run
 
 The screen puts the old rule beside the amendment's own words, because a reviewer who
-sees only the model's opinion tends to trust it. Every decision is kept with its reason.
+sees only the model's opinion tends to trust it. Every decision is kept, with its time.
 Leaving early (Ctrl+C) decides nothing.
 """
 
@@ -106,12 +106,10 @@ def ask(ticket, state):
                    "SAVED ANSWER go wrong after that? The model's view may be mistaken.")
     while True:
         reply = input("  [y] yes, file the ticket   [n] no, dismiss it   > ").strip().lower()
-        if reply in ("y", "yes", "n", "no"):
-            break
-    note = ""
-    while not note:
-        note = input("  why, in one line > ").strip()
-    return ("approve" if reply.startswith("y") else "reject"), note
+        if reply in ("y", "yes"):
+            return "approve"
+        if reply in ("n", "no"):
+            return "reject"
 
 
 # ------------------------------------------------------------------- decisions
@@ -122,17 +120,17 @@ def record(tickets, decisions):
         db.execute("""CREATE TABLE IF NOT EXISTS decisions (
                           ticket_id INTEGER NOT NULL REFERENCES tickets(id),
                           status TEXT NOT NULL,
-                          note TEXT NOT NULL,
+                          note TEXT NOT NULL DEFAULT '',
                           decided_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
-        db.executemany("INSERT INTO decisions (ticket_id, status, note) VALUES (?, ?, ?)",
-                       [(t["id"], STATUS[d], note)
-                        for t, (d, note) in zip(tickets, decisions)])
+        # note is unused, but tables made before it was dropped still require one
+        db.executemany("INSERT INTO decisions (ticket_id, status, note) VALUES (?, ?, '')",
+                       [(t["id"], STATUS[d]) for t, d in zip(tickets, decisions)])
 
 
 def change_status(tickets, decisions):
     with closing(mcp_server.database()) as db, db:
         db.executemany("UPDATE tickets SET status = ? WHERE id = ?",
-                       [(STATUS[d], t["id"]) for t, (d, _) in zip(tickets, decisions)])
+                       [(STATUS[d], t["id"]) for t, d in zip(tickets, decisions)])
 
 
 def list_runs(app, saver):
@@ -160,11 +158,12 @@ def main(run_id=None, again=False):
             raise SystemExit(f"Nothing is waiting for review under {run_id}")
 
         print(f"{len(tickets)} tickets for {run.values['name']}")
+        graph.warn(run.values["amendment"])
         decisions = [ask(t, run.values) for t in tickets]
         record(tickets, decisions)
         if waiting:
             app.invoke(Command(resume={str(t["id"]): d
-                                       for t, (d, _) in zip(tickets, decisions)}),
+                                       for t, d in zip(tickets, decisions)}),
                        config, durability="sync")
         else:
             change_status(tickets, decisions)

@@ -5,6 +5,8 @@ Search:  the model picks up to three searches, run through our MCP server. The s
 Judge:   a fresh call sees the change and the passages, and answers in JSON. It has
          no tools, so it cannot call one wrongly. It returns quotes only: code works
          out which passage each came from, and keeps the good ones if one is bad.
+         A made-up affected rule is planted in every judgement (see guard.py). If the
+         judge misses it, it judges once more. Missing it twice means not checked.
 
 run_agent() takes and returns the same things as the one in agent_by_hand.py, so
 either can run inside the graph.
@@ -15,6 +17,7 @@ from typing import List
 from openai import BadRequestError
 from pydantic import BaseModel, ValidationError
 
+import guard
 import mcp_client
 from agent_by_hand import (K, MAX_SEARCHES, MODEL, Finding, Run, SearchArgs, normalise)
 
@@ -147,13 +150,33 @@ def locate(quote, passages):
     return None
 
 
+def keep(finding, run):
+    """Add a finding, unless an earlier try already quoted the same rule."""
+    quote = normalise(finding.quote)
+    for known in run.findings:
+        old = normalise(known.quote)
+        if known.passage == finding.passage and (quote in old or old in quote):
+            return
+    run.findings.append(finding)
+
+
 def judge(change, client, run, log):
-    passages = "\n\n".join(f"--- {p['title']}, page {p['page']}\n{p['text']}"
-                           for p in run.passages)
+    judge_once(change, client, run, log)
+    if run.status == "missed_test_rule":  # careless or misled: read it all again
+        log("judge: trying again with a new test rule")
+        judge_once(change, client, run, log)
+
+
+def judge_once(change, client, run, log):
+    """One judgement, with its own test rule. Adds to run.findings, sets run.status."""
+    test = guard.TestRule()
+    passages = "\n\n".join([f"--- {p['title']}, page {p['page']}\n{p['text']}"
+                             for p in run.passages] + [test.passage])
     messages = [{"role": "system", "content": JUDGE_PROMPT},
-                {"role": "user", "content": f"The change:\n{change}\n\n"
+                {"role": "user", "content": f"The change:\n{change}\n\n{test.change}\n\n"
                                             f"Existing rules:\n\n{passages}"}]
     run.status = "no_judgement"
+    test_found = False
     for _ in range(JUDGE_TRIES):
         content = ""
         try:
@@ -170,15 +193,18 @@ def judge(change, client, run, log):
             continue
 
         bad = []
-        for f in verdict.findings:
+        real = [f for f in verdict.findings if not test.is_quoted_by(f.quote)]
+        test_found = test_found or len(real) < len(verdict.findings)
+        for f in real:
             n = locate(f.quote, run.passages)
             if n is None:
                 bad.append(f.quote)
             else:                         # good findings are kept whatever else fails
-                run.findings.append(Finding(passage=n, quote=f.quote, reason=f.reason))
-        log(f"judge: {len(verdict.findings) - len(bad)} findings, {len(bad)} bad quotes")
+                keep(Finding(passage=n, quote=f.quote, reason=f.reason), run)
+        log(f"judge: {len(real) - len(bad)} findings, {len(bad)} bad quotes"
+            + ("" if test_found else ", TEST RULE MISSED"))
         if not bad:
-            run.status = "submitted"
+            run.status = "submitted" if test_found else "missed_test_rule"
             return
         run.status = "bad_quotes"         # shown to the reviewer, never hidden
         messages += [{"role": "assistant", "content": content},
