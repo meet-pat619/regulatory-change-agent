@@ -290,3 +290,80 @@ def build_graph(client, checkpointer=None):
     g.add_edge(START, "extract_changes")
     g.add_conditional_edges("extract_changes", fan_out, ["check_change"])
     g.add_edge("check_change", "merge")              # waits for every copy
+    g.add_edge("merge", "match_answers")
+    g.add_edge("match_answers", "draft_tickets")
+    g.add_conditional_edges("draft_tickets", anything_to_review, ["review", END])
+    g.add_edge("review", "file_tickets")
+    g.add_edge("file_tickets", END)
+    return g.compile(checkpointer=checkpointer)
+
+
+def run_config(run_id):
+    # Not max_concurrency 1: LangGraph saves results with the same workers that run the
+    # steps, so with one worker nothing is saved until every change is done and a crash
+    # loses them all. AT_ONCE does the limiting instead.
+    return {"configurable": {"thread_id": run_id}, "max_concurrency": 64}
+
+
+def warn(amendment):
+    found = guard.suspicious(amendment)
+    if found:
+        print("\nWARNING: this amendment has text that looks aimed at software, not banks. "
+              "Check\nthat the file is genuine, and do not rely on the reasons below:")
+        for sentence in found:
+            print(f"  > {sentence}")
+
+
+def report(state):
+    results, findings = state["results"], state["findings"]
+    print("\n" + "=" * 70)
+    warn(state["amendment"])
+    print(f"{len(results)} changes | {sum(r['steps'] for r in results)} agent steps"
+          f" | {sum(r['tokens'] for r in results)} agent tokens"
+          f" | {len(findings)} rules flagged\n")
+    for f in findings:
+        print(f"- {f['title']}, page {f['page']}\n  \"{f['quote']}\"")
+        for reason in f["reasons"]:
+            print(f"  * {reason}")
+        print()
+    # "We could not check this" must never look like "nothing is affected".
+    unchecked = [r for r in results if r["status"] != "submitted"]
+    if unchecked:
+        print("NOT FULLY CHECKED, review by hand:")
+        for r in unchecked:
+            print(f"- {r['topic']} {r['points']} ({r['status']})")
+
+    print("\nSAVED ANSWERS")
+    for a in state["answers"]:
+        print(f"[{a['status']}] {a['question']}")
+        for reason in a["reasons"]:
+            print(f"    * {reason}")
+    if not state["answers"]:
+        print("none saved yet, see answers.py")
+
+
+if __name__ == "__main__":
+    key = os.environ.get("GROQ_API_KEY")
+    if not key:
+        raise SystemExit("GROQ_API_KEY is not set; add it to .env")
+    client = OpenAI(api_key=key, base_url="https://api.groq.com/openai/v1",
+                    max_retries=5)
+
+    if sys.argv[1:2] == ["--resume"]:
+        run_id, start = sys.argv[2], None            # None: carry on from what is saved
+    else:
+        name = Path(sys.argv[1]).stem if len(sys.argv) > 1 else "built-in-summary"
+        run_id = f"{name}-{time.strftime('%m%d-%H%M%S')}"
+        start = {"name": name, "amendment": agent.load_change(sys.argv)}
+    print(f"run id: {run_id}")
+
+    with PostgresSaver.from_conn_string(DATABASE_URL) as saver:
+        saver.setup()                                # creates its tables the first time
+        graph = build_graph(client, saver)
+        config = run_config(run_id)
+        if start is None and not graph.get_state(config).next:
+            raise SystemExit("Nothing to resume: no such run, or it already finished.")
+        # sync: each step is saved before the next begins
+        report(graph.invoke(start, config, durability="sync"))
+        if "review" in graph.get_state(config).next:
+            print(f"\nPAUSED for a person. Decide with:\n  python review.py {run_id}")
