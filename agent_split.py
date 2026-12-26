@@ -1,6 +1,7 @@
 """The agent, split in two: one conversation searches, a separate call judges.
 
-Search:  the model picks up to three searches. It is offered no other tool.
+Search:  the model picks up to three searches, run through our MCP server. The server
+         also offers draft_ticket, but the model is never shown it.
 Judge:   a fresh call sees the change and the passages, and answers in JSON. It has
          no tools, so it cannot call one wrongly. It returns quotes only: code works
          out which passage each came from, and keeps the good ones if one is bad.
@@ -14,10 +15,9 @@ from typing import List
 from openai import BadRequestError
 from pydantic import BaseModel, ValidationError
 
-from agent_by_hand import (MAX_SEARCHES, MODEL, TOOLS, Finding, Run, SearchArgs,
-                           normalise, run_tool, search_rules)
+import mcp_client
+from agent_by_hand import (K, MAX_SEARCHES, MODEL, Finding, Run, SearchArgs, normalise)
 
-SEARCH_ONLY = [t for t in TOOLS if t["function"]["name"] == "search_rules"]
 JUDGE_TRIES = 2         # one answer, one chance to repair it
 
 SEARCH_PROMPT = f"""You look up existing banking rules that a regulatory change may affect.
@@ -68,12 +68,47 @@ def ask(client, run, messages, **options):
 
 # --------------------------------------------------------------- 1. search
 
+def search_rules(query, run):
+    """Search through the MCP server. Returns what the model should read."""
+    key = normalise(query)
+    if key in run.queries:                # repeating itself: it has no new ideas
+        run.searching = False
+        return "You already ran this search."
+    # ToolFailed is left to stop the whole run: with no search, nothing can be checked.
+    found = mcp_client.connect().call("search_rules", query=query, k=K)["result"]
+    run.queries.append(key)
+    run.searching = len(run.queries) < MAX_SEARCHES
+
+    out = []
+    for p in found:
+        if p in run.passages:             # don't pay to send the same text twice
+            out.append(f"[{run.passages.index(p) + 1}] (already shown above)")
+        else:
+            run.passages.append(p)
+            out.append(f"[{len(run.passages)}] ({p['title']}, page {p['page']})\n"
+                       f"{p['text']}")
+    return "\n\n".join(out) or "No passages found."
+
+
+def handle_call(call, run):
+    """Check what the model asked for, then run it."""
+    if call.function.name != "search_rules":
+        return f"Error: there is no tool called {call.function.name}."
+    try:
+        args = SearchArgs.model_validate_json(call.function.arguments)
+    except ValidationError as e:
+        return f"Error: bad arguments: {e}"
+    return search_rules(args.query, run)
+
+
 def search(change, client, run, log):
+    # The description comes from the server. How many passages to fetch is our choice.
+    tools = [mcp_client.connect().describe("search_rules", hide=("k",))]
     messages = [{"role": "system", "content": SEARCH_PROMPT},
                 {"role": "user", "content": f"The change:\n{change}"}]
     for _ in range(MAX_SEARCHES):
         try:
-            msg = ask(client, run, messages, tools=SEARCH_ONLY, tool_choice="auto")
+            msg = ask(client, run, messages, tools=tools, tool_choice="auto")
         except BadRequestError as e:
             if e.code != "tool_use_failed":
                 raise
@@ -88,7 +123,7 @@ def search(change, client, run, log):
                                          "arguments": c.function.arguments}}
                            for c in msg.tool_calls]})
         for c in msg.tool_calls:
-            result = run_tool(c.function.name, c.function.arguments, run)
+            result = handle_call(c, run)
             log(f"search: {c.function.arguments[:110]} -> {len(run.passages)} passages")
             messages.append({"role": "tool", "tool_call_id": c.id, "content": result})
         if not run.searching:             # third search done, or it repeated itself
@@ -96,7 +131,7 @@ def search(change, client, run, log):
 
     if not run.queries:                   # never judge without having looked
         log("search: model ran none, searching for the change itself")
-        search_rules(SearchArgs(query=change[:500]), run)
+        search_rules(change[:500], run)
 
 
 # ---------------------------------------------------------------- 2. judge

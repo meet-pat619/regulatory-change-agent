@@ -34,6 +34,7 @@ mcp = MCPServer("regulatory-change", version="0.1.0")
 # ------------------------------------------------------------------- search
 
 class Passage(BaseModel):
+    filename: str
     title: str
     page: int
     text: str
@@ -54,8 +55,8 @@ def search_rules(
     except requests.RequestException as e:
         # ToolError reaches the model as a readable message instead of a crash.
         raise ToolError(f"Rule search is unavailable: {type(e).__name__}") from e
-    return [Passage(title=p["title"], page=p["page"], text=p["text"])
-            for p in r.json()["passages"]]
+    return [Passage(filename=p["filename"], title=p["title"], page=p["page"],
+                    text=p["text"]) for p in r.json()["passages"]]
 
 
 # ------------------------------------------------------------------ tickets

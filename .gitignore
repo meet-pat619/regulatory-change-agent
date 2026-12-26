@@ -8,5 +8,3 @@ data/parsed.jsonl
 data/chunks.jsonl
 data/embeddings.npy
 tickets.db
-
-tickets.db
