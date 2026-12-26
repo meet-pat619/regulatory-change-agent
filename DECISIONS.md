@@ -48,3 +48,28 @@ quote to its passage. Three runs each on the same input: 5.0 of 5 target rules a
 Replaces the `submit_findings` decision above, which only the older agent still uses.
 
 Revisit when: the 20-scenario evaluation shows the weak flags outweigh the extra finds.
+
+## Tickets are drafts only; no tool can file one (Dec 26)
+
+Alternatives: a `file_ticket` tool with a prompt telling the model to ask first.
+
+The MCP server offers `search_rules` and `draft_ticket`, and nothing that files. An
+amendment is outside text that could carry instructions, and 16 of the agent's 39 extra
+flags were weak or wrong, so a model that could file would file those too. Leaving the
+ability out holds for any app that connects; a prompt does not.
+
+Revisit when: never for the model. A person files, through the approval step.
+
+## Saved answers are matched on the numbered paragraph (Dec 26)
+
+Alternatives: match on document, page, or exact quote.
+
+RBI amends numbered paragraphs, so that is the unit that changes. Page matching would flag
+an answer citing para 30 because the pay rule, para 27, shares its page. Quote matching
+misses when P1 and the agent quote different sentences of one paragraph. An answer that
+is not hit is marked "no impact found", never "safe", because the agent can miss a rule.
+
+First live run: 3 of 4 answers right. The false alarm came from a weak flag, not from the
+matching.
+
+Revisit when: a paragraph split across two chunks causes a missed match.
