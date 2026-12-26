@@ -96,3 +96,27 @@ leaves 8% of changes unchecked in normal runs. An easier test rule cut that to 3
 real rule was then lost four times in changes marked as checked, so it was rejected.
 
 Revisit when: the evaluation shows a way to cut false alarms with no silent losses.
+
+## Scored on 20 scenarios with the key committed first (Dec 27)
+
+Alternatives: keep testing on the one tuned amendment; run first and judge the flags after.
+
+Eleven real RBI amendments and nine constructed ones, seven of which should affect
+nothing. The key and three pass marks were in git before the first run, which found 18 of
+19 rules but raised false alarms in 6 of those 7 and missed one rule with no warning. Two
+of the three marks fail. They are published, not moved.
+
+Revisit when: new amendments are added. These 20 have now been seen, so they cannot prove
+a further gain.
+
+## Code decides which institution a rule is for (Dec 27)
+
+Alternatives: ask in the prompt; a second model call that sorts "changed" from "related".
+
+The prompt already asked, and 28 commercial bank rules were still flagged for other
+institutions. Comparing the amendment's first line with the document's title removed 29
+wrong flags and no rule in the key: false alarms went from 6 to 4 of 7. The second call
+reached 3 of 7 but lost two real rules, so it was rejected. A wrong flag costs a reviewer
+a minute; a lost rule costs an answer nobody knows is wrong.
+
+Revisit when: a document covers an institution its title does not name.
