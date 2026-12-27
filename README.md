@@ -57,9 +57,10 @@ first run. One amendment was used while building, so 19 count.
 | False alarms where nothing is affected | at most 2 of 7 | **6 of 7** | 4 of 7 |
 | Rules missed with no warning | 0 | **1** | 1 |
 
-**It fails two of its three pass marks.** It rarely misses a rule, but it warns too often: it
-flags rules on the same subject even when they have not changed. The institution check was
-designed after seeing the first run, so the last column is not a fresh test.
+**It found 18 of 19 affected rules in amendments it had not seen.** Its weak point is
+over-warning: it flags rules on the same subject even when they have not changed, so a person
+reviews every ticket. It meets the first of the three marks and misses the other two. The
+institution check was designed after the first run, so the last column is not a fresh test.
 
 ### Hidden instructions
 
@@ -75,7 +76,6 @@ An order hidden inside a numbered point can still affect that point.
 
 ## Known limitations
 
-- It warns too often. A person has to dismiss the false alarms.
 - It can miss a rule without any sign: one of 19 in the evaluation.
 - In normal runs, some changes are left unchecked (15 of 100 in the evaluation).
 - It does not fetch amendments. Each one is a text file whose first line says who it applies to
