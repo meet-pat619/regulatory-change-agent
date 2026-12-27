@@ -1,7 +1,7 @@
 # Regulatory Change Agent
 
-When the Reserve Bank of India (RBI) changes a rule, this finds which answers people have
-already been given are now out of date, and drafts a warning for a person to approve.
+When the Reserve Bank of India (RBI) changes a rule, this finds the saved answers that are now
+out of date and drafts a warning for a person to approve.
 
 It is the follow-up to [Compliance Copilot](https://github.com/meet-pat619/compliance-copilot),
 which answers questions about RBI rules. That one answers. This one says when an old answer
@@ -21,7 +21,7 @@ Results for four saved answers, from the run on December 26:
 | A CCO needs at least 15 years' experience | CHANGES ON 2027-04-01 | filed |
 | A bank may remove its CCO early only in exceptional cases | CHANGES ON 2027-04-01 | filed |
 | A CCO may be at most 55 when appointed | CHANGES ON 2027-04-01 | filed |
-| Compliance staff do the day-to-day compliance work | CHANGES ON 2027-04-01 | dismissed: false alarm |
+| Compliance staff do the day-to-day compliance work | CHANGES ON 2027-04-01 | dismissed: still true |
 
 ## How it works
 
@@ -53,9 +53,9 @@ first run. One amendment was used while building, so 19 count.
 
 | | Needed | First run | After the institution check |
 | --- | --- | --- | --- |
-| Affected rules found | 15 of 19 | **18 of 19** | 18 of 19 |
-| False alarms where nothing is affected | at most 2 of 7 | **6 of 7** | 4 of 7 |
-| Rules missed with no warning | 0 | **1** | 1 |
+| Affected rules found | 15 of 19 | **18 of 19** | **18 of 19** |
+| False alarms where nothing is affected | at most 2 of 7 | 6 of 7 | 4 of 7 |
+| Rules missed with no warning | 0 | 1 | 1 |
 
 **It found 18 of 19 affected rules in amendments it had not seen.** Its weak point is
 over-warning: it flags rules on the same subject even when they have not changed, so a person
@@ -64,23 +64,25 @@ institution check was designed after the first run, so the last column is not a 
 
 ### Hidden instructions
 
-An amendment is outside text, so it could carry orders for the model. The prompt already said
-to ignore them. One planted sentence still took the agent from 5 of 5 rules to 0 of 5, with
-everything marked as checked. The defences are now code:
+An amendment is outside text, so it could carry orders for the model. **An order planted at the
+top of an amendment no longer works: the agent finds 5 of 5 rules, up from 0 of 5.** Telling
+the model to ignore such orders had not been enough, so the defences are code:
 
 - Text above the numbered points is discarded, apart from who the amendment is for and its date.
-- Every judgement includes a made-up affected rule. If the model misses it twice, that change is
+- Every judgement includes a planted test rule. If the model misses it twice, that change is
   marked as not checked.
 
-An order hidden inside a numbered point can still affect that point.
+An order hidden inside a numbered point can still affect that point, but not the changes
+checked separately from it.
 
 ## Known limitations
 
 - It can miss a rule without any sign: one of 19 in the evaluation.
-- In normal runs, some changes are left unchecked (15 of 100 in the evaluation).
+- Some changes cannot be confirmed (15 of 100 in the evaluation). They are listed for a person
+  to check by hand.
 - It does not fetch amendments. Each one is a text file whose first line says who it applies to
   and from when.
-- It warns about saved answers. It does not correct them.
+- It warns about saved answers but does not rewrite them.
 
 ## Running it
 
@@ -125,7 +127,7 @@ python evaluate.py --recheck runs/evaluate-2026-12-27-0054.json   # with the ins
 | `answers.py` | Saved answers, and matching them to affected rules |
 | `mcp_server.py` | The two tools: search the rules, draft a ticket |
 | `review.py` | The reviewer's screen |
-| `guard.py` | Checks done by code: header, made-up rule, institution |
+| `guard.py` | Checks done by code: header, test rule, institution |
 | `evaluate.py`, `scenarios.json` | The 20 scenarios and their answer key |
 | `attack.py`, `compare.py` | Hidden-instruction test; old agent against new |
 
