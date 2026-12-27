@@ -77,7 +77,8 @@ checked separately from it.
 
 ## Known limitations
 
-- It can miss a rule without any sign: one of 19 in the evaluation.
+- It can miss a rule without any sign: one of 19 in the evaluation. Tracing showed the search
+  never returned that passage, and the planted test rule only checks the judge.
 - Some changes cannot be confirmed (15 of 100 in the evaluation). They are listed for a person
   to check by hand.
 - It does not fetch amendments. Each one is a text file whose first line says who it applies to
@@ -118,6 +119,9 @@ python evaluate.py --recheck runs/evaluate-2026-12-27-0054.json   # with the ins
 
 `python evaluate.py` runs all 20 again, about 420 model calls.
 
+Optional: with [Langfuse](https://langfuse.com) keys in `.env`, every search and model call is
+recorded. `tracing.py` lists the settings.
+
 ## Files
 
 | | |
@@ -129,6 +133,7 @@ python evaluate.py --recheck runs/evaluate-2026-12-27-0054.json   # with the ins
 | `review.py` | The reviewer's screen |
 | `guard.py` | Checks done by code: header, test rule, institution |
 | `evaluate.py`, `scenarios.json` | The 20 scenarios and their answer key |
+| `tracing.py` | Optional record of every search and model call |
 | `attack.py`, `compare.py` | Hidden-instruction test; old agent against new |
 
 [DECISIONS.md](DECISIONS.md) has 10 decisions, each with the alternatives rejected and what
