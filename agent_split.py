@@ -8,6 +8,9 @@ Judge:   a fresh call sees the change and the passages, and answers in JSON. It 
          A made-up affected rule is planted in every judgement (see guard.py). If the
          judge misses it, it judges once more. Missing it twice means not checked.
 
+Every step is recorded when Langfuse keys are set (see tracing.py), so a missed rule can
+be traced to the search that never found it or the judge that ignored it.
+
 run_agent() takes and returns the same things as the one in agent_by_hand.py, so
 either can run inside the graph.
 """
@@ -19,6 +22,7 @@ from pydantic import BaseModel, ValidationError
 
 import guard
 import mcp_client
+import tracing
 from agent_by_hand import (K, MAX_SEARCHES, MODEL, Finding, Run, SearchArgs, normalise)
 
 JUDGE_TRIES = 2         # one answer, one chance to repair it
@@ -62,11 +66,18 @@ class Verdict(BaseModel):
 def ask(client, run, messages, **options):
     """One model call. Returns the message."""
     run.steps += 1
-    r = client.chat.completions.create(model=MODEL, messages=messages,
-                                       temperature=0, **options)
-    if r.usage:
-        run.tokens += r.usage.total_tokens
-    return r.choices[0].message
+    with tracing.step("model call", "generation", model=MODEL,
+                      input=list(messages)) as recorded:
+        r = client.chat.completions.create(model=MODEL, messages=messages,
+                                           temperature=0, **options)
+        msg = r.choices[0].message
+        calls = [c.function.arguments for c in msg.tool_calls or []]
+        recorded.update(output=calls or msg.content)
+        if r.usage:
+            run.tokens += r.usage.total_tokens
+            recorded.update(usage_details={"input": r.usage.prompt_tokens,
+                                           "output": r.usage.completion_tokens})
+    return msg
 
 
 # --------------------------------------------------------------- 1. search
@@ -78,7 +89,9 @@ def search_rules(query, run):
         run.searching = False
         return "You already ran this search."
     # ToolFailed is left to stop the whole run: with no search, nothing can be checked.
-    found = mcp_client.connect().call("search_rules", query=query, k=K)["result"]
+    with tracing.step("search the old rules", "retriever", input=query) as recorded:
+        found = mcp_client.connect().call("search_rules", query=query, k=K)["result"]
+        recorded.update(output=found)
     run.queries.append(key)
     run.searching = len(run.queries) < MAX_SEARCHES
 
@@ -217,6 +230,13 @@ def judge_once(change, client, run, log):
 
 def run_agent(change, client, log=print):
     run = Run()
-    search(change, client, run, log)
-    judge(change, client, run, log)
+    topic = next((line[7:] for line in change.splitlines()
+                  if line.startswith("Topic: ")), change[:60])
+    with tracing.step(f"check: {topic}", "agent", input=change) as recorded:
+        with tracing.step("search"):
+            search(change, client, run, log)
+        with tracing.step("judge"):
+            judge(change, client, run, log)
+        recorded.update(output={"status": run.status,
+                                "flagged": [f.quote for f in run.findings]})
     return run

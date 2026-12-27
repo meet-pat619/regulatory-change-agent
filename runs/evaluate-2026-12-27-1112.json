@@ -1,0 +1,29 @@
+{
+ "13": [
+  {
+   "topic": "Electronic mandate recurring transaction authentication limits",
+   "points": [
+    "1"
+   ],
+   "steps": 3,
+   "tokens": 4642,
+   "findings": [
+    {
+     "filename": "pay-e-mandate-framework-2026.pdf",
+     "title": "Digital Payments – E-mandate Framework, 2026",
+     "page": 3,
+     "number": null,
+     "paragraph": "(b) Payment of insurance premiums, subscription to mutual funds, and credit card bill payments may be made without AFA up to ₹1,00,000/- per transaction.",
+     "quote": "(b) Payment of insurance premiums, subscription to mutual funds, and credit card bill payments may be made without AFA up to ₹1,00,000/- per transaction.",
+     "reason": "The change lowers the no‑AFA limit for recurring e‑mandate transactions to ₹25,000, conflicting with the existing rule allowing up to ₹1,00,000 per transaction."
+    }
+   ],
+   "set_aside": [],
+   "status": "submitted",
+   "log": [
+    "search: {\"query\":\"electronic mandate recurring transaction authentication limit amount RBI\"} -> 5 passages",
+    "judge: 1 findings, 0 bad quotes"
+   ]
+  }
+ ]
+}

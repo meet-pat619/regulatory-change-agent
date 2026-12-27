@@ -6,3 +6,4 @@ langgraph
 mcp[cli]
 langgraph-checkpoint-postgres
 psycopg[binary,pool]
+langfuse
