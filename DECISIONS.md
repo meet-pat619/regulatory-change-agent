@@ -3,18 +3,18 @@
 Design decisions for this project, each with the alternatives that were rejected
 and the trigger that would make it worth revisiting. Newest at the bottom.
 
-## P2 tracks old answers, not a sample bank policy (Dec 23)
+## P2 tracks old answers, not a sample bank policy
 
 Alternatives: map each new circular to an invented internal policy.
 
 An invented policy proves nothing about real documents. RBI's Governance Second
-Amendment (Dec 22, 2026) changes who a Chief Compliance Officer reports to without
+Amendment changes who a Chief Compliance Officer reports to without
 naming the Compliance Function Directions, so every old quote still matches while
 the answer goes out of date. Checking quotes alone cannot catch that.
 
 Revisit when: a real bank policy is available to test against.
 
-## Fixed workflow with one agent step (Dec 23)
+## Fixed workflow with one agent step
 
 Alternatives: one agent for the whole job; several cooperating agents.
 
@@ -24,7 +24,7 @@ is predictable, so it stays ordinary code that can be tested.
 
 Revisit when: the 20-scenario evaluation shows another step failing for lack of choice.
 
-## Finishing is a tool the code can refuse (Dec 24)
+## Finishing is a tool the code can refuse
 
 Alternatives: accept the model's final text as the answer.
 
@@ -35,7 +35,7 @@ that the clause is affected.
 
 Revisit when: the evaluation measures wrongly flagged clauses.
 
-## Searching and judging are separate calls (Dec 24)
+## Searching and judging are separate calls
 
 Alternatives: one conversation that searches and then submits its findings.
 
@@ -49,7 +49,7 @@ Replaces the `submit_findings` decision above, which only the older agent still 
 
 Revisit when: the 20-scenario evaluation shows the weak flags outweigh the extra finds.
 
-## Tickets are drafts only; no tool can file one (Dec 26)
+## Tickets are drafts only; no tool can file one
 
 Alternatives: a `file_ticket` tool with a prompt telling the model to ask first.
 
@@ -60,7 +60,7 @@ ability out holds for any app that connects; a prompt does not.
 
 Revisit when: never for the model. A person files, through the approval step.
 
-## Saved answers are matched on the numbered paragraph (Dec 26)
+## Saved answers are matched on the numbered paragraph
 
 Alternatives: match on document, page, or exact quote.
 
@@ -74,7 +74,7 @@ matching.
 
 Revisit when: a paragraph split across two chunks causes a missed match.
 
-## Runs pause in Postgres for a person (Dec 26)
+## Runs pause in Postgres for a person
 
 Alternatives: ask in the terminal while the program waits; file tickets automatically.
 
@@ -85,7 +85,7 @@ from a screen that showed the model's opinion. It now shows the amendment's own 
 
 Revisit when: more than one person reviews the same run.
 
-## Injection defences are code, and the noisy alarm stays (Dec 27)
+## Injection defences are code, and the noisy alarm stays
 
 Alternatives: rely on the prompt; a test rule the judge finds more easily.
 
@@ -97,7 +97,7 @@ real rule was then lost four times in changes marked as checked, so it was rejec
 
 Revisit when: the evaluation shows a way to cut false alarms with no silent losses.
 
-## Scored on 20 scenarios with the key committed first (Dec 27)
+## Scored on 20 scenarios with the key committed first
 
 Alternatives: keep testing on the one tuned amendment; run first and judge the flags after.
 
@@ -109,7 +109,7 @@ of the three marks fail. They are published, not moved.
 Revisit when: new amendments are added. These 20 have now been seen, so they cannot prove
 a further gain.
 
-## Code decides which institution a rule is for (Dec 27)
+## Code decides which institution a rule is for
 
 Alternatives: ask in the prompt; a second model call that sorts "changed" from "related".
 
